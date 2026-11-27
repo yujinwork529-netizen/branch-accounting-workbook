@@ -1,0 +1,34 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>지사 회계, 한 장씩</title><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f5f0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#263e31}
+.box{background:#fff;border-radius:14px;box-shadow:0 8px 30px #0000001a;padding:40px 44px;width:min(380px,90vw);text-align:center}
+h1{font-size:24px;margin:0 0 10px}p{font-size:15px;color:#596d5d;margin:0 0 22px;line-height:1.6}
+input[type=password],input[type=text]{width:100%;box-sizing:border-box;font-size:17px;padding:13px 14px;border:1px solid #d6ddd2;border-radius:8px;background:#f7f8f4}
+label{display:flex;gap:8px;align-items:center;justify-content:center;font-size:14px;margin:14px 0;color:#4c5a52}
+button{width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-radius:8px;background:#2d6a4e;color:#fff;cursor:pointer}button:disabled{opacity:.6}
+.err{color:#c62020;font-size:14px;min-height:20px;margin-top:12px}
+</style></head><body><form class="box" id="f"><h1>지사 회계, 한 장씩</h1><p>교육 담당자에게 받은 <b>우리 지사 비밀번호</b>를 입력하세요.</p>
+<input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password" autofocus>
+<label><input id="rm" type="checkbox"> 이 브라우저에서 30일 동안 기억</label>
+<button id="go">열기</button><div class="err" id="err"></div></form>
+<script>
+(()=>{ /* 전역 이름을 남기지 않음(풀린 교육자료의 전역 변수와 충돌 방지) */
+const ITER=300000, KEY='at_branch_pw';
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function open_(pw,remember){
+  const err=document.getElementById('err'),go=document.getElementById('go'); err.textContent=''; go.disabled=true; go.textContent='여는 중…';
+  try{
+    const slug=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('at-branch-slug:'+pw))).slice(0,24);
+    const r=await fetch('b/'+slug+'.bin',{cache:'no-cache'}); if(!r.ok) throw new Error('pw');
+    const buf=new Uint8Array(await r.arrayBuffer()); const salt=buf.slice(0,16),iv=buf.slice(16,28),ct=buf.slice(28);
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+    const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+    const html=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct));
+    if(remember) localStorage.setItem(KEY,JSON.stringify({pw,exp:Date.now()+30*864e5}));
+    document.open(); document.write(html); document.close();
+  }catch(e){ localStorage.removeItem(KEY); err.textContent='비밀번호가 맞지 않아요. 다시 확인해 주세요.'; go.disabled=false; go.textContent='열기'; }
+}
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const pw=document.getElementById('pw').value.trim();if(pw)open_(pw,document.getElementById('rm').checked);};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.exp>Date.now()) open_(s.pw,false); else localStorage.removeItem(KEY);}catch(e){}
+})();
+</script></body></html>
