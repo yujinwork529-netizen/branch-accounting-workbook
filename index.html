@@ -13,7 +13,7 @@ button{width:100%;font-size:17px;font-weight:700;padding:13px;border:0;border-ra
 <button id="go">열기</button><div class="err" id="err"></div></form>
 <script>
 (()=>{ /* 전역 이름을 남기지 않음(풀린 교육자료의 전역 변수와 충돌 방지) */
-const ITER=300000, KEY='at_branch_pw';
+const ITER=300000, KEY='at_branch_pw', TAB='at_branch_pw_tab'; /* TAB: 이 탭이 열려 있는 동안만 기억(세이브 '이어서 하기'·새로고침 때 비밀번호 재입력 방지, 261207) */
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
 async function open_(pw,remember){
   const err=document.getElementById('err'),go=document.getElementById('go'); err.textContent=''; go.disabled=true; go.textContent='여는 중…';
@@ -25,10 +25,11 @@ async function open_(pw,remember){
     const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ITER,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
     const html=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,ct));
     if(remember) localStorage.setItem(KEY,JSON.stringify({pw,exp:Date.now()+30*864e5}));
+    try{ sessionStorage.setItem(TAB,pw); }catch(e){}
     document.open(); document.write(html); document.close();
-  }catch(e){ localStorage.removeItem(KEY); err.textContent='비밀번호가 맞지 않아요. 다시 확인해 주세요.'; go.disabled=false; go.textContent='열기'; }
+  }catch(e){ localStorage.removeItem(KEY); try{ sessionStorage.removeItem(TAB); }catch(_){} err.textContent='비밀번호가 맞지 않아요. 다시 확인해 주세요.'; go.disabled=false; go.textContent='열기'; }
 }
 document.getElementById('f').onsubmit=e=>{e.preventDefault();const pw=document.getElementById('pw').value.trim();if(pw)open_(pw,document.getElementById('rm').checked);};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.exp>Date.now()) open_(s.pw,false); else localStorage.removeItem(KEY);}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null'); if(s&&s.exp>Date.now()) open_(s.pw,false); else { localStorage.removeItem(KEY); const t=sessionStorage.getItem(TAB); if(t) open_(t,false); }}catch(e){}
 })();
 </script></body></html>
